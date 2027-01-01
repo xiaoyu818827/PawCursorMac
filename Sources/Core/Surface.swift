@@ -271,9 +271,9 @@ extension Cat {
 
     // 直接写入预乘 ARGB 位图缓冲区（对应原版 DrawDirect）
     func drawDirect(dst: UnsafeMutablePointer<UInt32>, side: Int, ctx: CGContext?, drawX: Float, drawY: Float,
-                    unit: Float, coat id: Int, pose: Posture, clock: Double) {
+                    unit: Float, coat id: Int, pose: Posture, clock: Double, dogBreed: Int = -1) {
         p = pose
-        coat = id
+        if dogBreed >= 0 { isDog = true; breed = dogBreed; coat = 0 } else { isDog = false; coat = id }
         beat = clock
         clearSurface()
         solve()

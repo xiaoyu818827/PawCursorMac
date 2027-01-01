@@ -18,11 +18,14 @@ final class Cat {
     var face = Axes(x: V(), y: V(), z: V())
     var p = Posture()
     var coat = 0
+    var isDog = false
+    var breed = 0
     var grip: V { (paws[0] + paws[1]) * 0.5 }
 
     // Fur.cs 字段
     var fur: UInt32 = 0, stripe: UInt32 = 0, seam: UInt32 = 0, iris: UInt32 = 0, lid: UInt32 = 0
     var border: UInt32 = 0, pupil: UInt32 = 0, muzzle: UInt32 = 0, peach: UInt32 = 0, apricot: UInt32 = 0
+    var noseColor: UInt32 = 0, mouthColor: UInt32 = 0
     var shadeLo: UInt32 = 0, shadeHi: UInt32 = 0
     var leftEye = V(), rightEye = V(), brow = V(), bodyFwd = V(), bodyAcr = V()
     var eyeSize = 0.0, invLen = 0.0, invHead = 0.0, velvetHiK = 0.0, velvetLoK = 0.0
@@ -271,9 +274,37 @@ final class Cat {
     }
 
     func earsBuild(_ sign: Double) {
+        if isDog {
+            if Cat.dogIsFloppy(breed) { floppyEars(sign) } else { pointyEars(sign, dog: true) }
+            return
+        }
+        pointyEars(sign, dog: false)
+    }
+
+    // 垂耳（金毛/拉布拉多/边牧/澳牧）：从头顶两侧垂到脸颊旁的扁长耳片
+    func floppyEars(_ sign: Double) {
+        let fold = sign == 1 ? p.earL : p.earR
+        let outw = sign == 1 ? p.spreadL : p.spreadR
+        let size = headSize * 0.965
+        let baseX = 11.6 + 2.2 * min(0.4, max(0, fold)) - 1.5 * outw
+        for n in 0...20 {
+            let u = Double(n) / 20.0
+            let bulge = sin(u * Double.pi)
+            let x = sign * (baseX + 3.2 * u + 2.6 * bulge + 1.2 * max(0, fold))
+            let y = 14.4 - 23.0 * u + 1.2 * outw * u
+            let z = -1.2 - 3.4 * bulge - 1.2 * max(0, fold)
+            let origin = head + face.project(x * size, y * size, z * size)
+            let wa = (3.5 + 1.3 * bulge) * size
+            let wb = (2.5 + 0.9 * bulge) * size
+            let wc = (1.55 + 0.55 * bulge) * size
+            oval(origin, face.turn(0, -0.32 * u + max(0, fold) * 0.5, -sign * (0.42 + 0.25 * u)), wa, wb, wc, Cat.ear)
+        }
+    }
+
+    func pointyEars(_ sign: Double, dog: Bool) {
         let fold = sign == 1 ? p.earL : p.earR
         let outwards = sign == 1 ? p.spreadL : p.spreadR
-        let size = headSize * 0.965
+        let size = headSize * (dog ? 1.02 : 0.965)
         for n in 0...20 {
             let u = Double(n) / 20.0
             let heightE = 19.65 - 27.8 * u, hinge = max(heightE, 0)

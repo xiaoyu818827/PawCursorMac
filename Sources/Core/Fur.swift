@@ -20,6 +20,9 @@ extension Cat {
     static let rims: [Int] = [0x3d364b, 0xb4520f, 0x716f78, 0x844b32, 0x384354, 0x55301f, 0x825f55, 0x4f4b5c, 0x8a6d5e, 0x465062, 0x8c5b34, 0x667082]
 
     func palette() {
+        if isDog { paletteDog(); return }
+        noseColor = Cat.rgb(coat == 0 || coat == Cat.siamese ? 0xfca6a1 : (coat == Cat.cow || coat == Cat.ragdoll) ? 0xf29098 : coat == Cat.blue ? 0x434857 : (coat == Cat.golden || coat == Cat.silver) ? 0xd8706e : 0xae625f)
+        mouthColor = Cat.rgb(coat == 0 || coat == Cat.siamese ? 0xf7b6a4 : coat == Cat.blue ? 0x3a3f4d : 0x673f39)
         fur = Cat.rgb(Cat.furs[coat])
         stripe = Cat.rgb(Cat.marks[coat])
         iris = Cat.rgb(Cat.irises[coat])
@@ -195,6 +198,7 @@ extension Cat {
     }
 
     func pigment(_ qx: Double, _ qy: Double, _ qz: Double, _ id: UInt8, _ shade: Double) -> UInt32 {
+        if isDog { return dogPigment(qx, qy, qz, id, shade) }
         let idx = Int(id)
         if idx == Cat.trunk { return velvet(trunkCoat(qx, qy, qz), shade) }
         if idx >= Cat.tailPart { return velvet(tailBase[idx - Cat.tailPart], shade) }
@@ -284,6 +288,7 @@ extension Cat {
     }
 
     func markings(_ tx: Double, _ ty: Double, _ tz: Double) -> UInt32 {
+        if isDog { return dogMarkings(tx, ty, tz) }
         let x = abs(tx)
         if coat == Cat.siamese {
             if tz <= 1 { return fur }
@@ -414,10 +419,10 @@ extension Cat {
         }
         if ax < 3.5 && ty < -1.5 && ty > -6.7 {
             if ty > -3.95 && ty < -1.96 && ax < (ty + 4.08) * 0.94 && ax < 1.65 {
-                return coat == 0 || coat == Cat.siamese ? Cat.rgb(0xfca6a1) : (coat == Cat.cow || coat == Cat.ragdoll) ? Cat.rgb(0xf29098) : coat == Cat.blue ? Cat.rgb(0x434857) : (coat == Cat.golden || coat == Cat.silver) ? Cat.rgb(0xd8706e) : Cat.rgb(0xae625f)
+                return noseColor
             }
             if p.mouth < 0.13 && abs(ty + 4.1 + p.smile * 0.58 - 0.44 * (ax - 1.5) * (ax - 1.5)) < 0.48 && ax < 2.94 {
-                return coat == 0 || coat == Cat.siamese ? Cat.rgb(0xf7b6a4) : coat == Cat.blue ? Cat.rgb(0x3a3f4d) : Cat.rgb(0x673f39)
+                return mouthColor
             }
         }
         return baseColor

@@ -102,6 +102,46 @@ extension Cat {
         g.restoreGState()
     }
 
+    func drawWoof(_ g: CGContext, _ alpha: Double) {
+        if alpha <= 0.02 { return }
+        let pop = 0.74 + 0.26 * Ease.smooth(alpha) + 0.095 * Ease.pulse(p.phase, 0.204, 0.079)
+        let bx = CGFloat(Ease.bound(head.x + body.nose.x * 17, -60, 60))
+        let by = CGFloat(Ease.bound(head.y - 62, -124, -52)) + CGFloat(sin(p.phase * Double.pi * 2) * 1.5)
+        let a = 250 * Ease.limit(alpha)
+        let strokeA = 240 * Ease.limit(alpha)
+        g.saveGState()
+        g.translateBy(x: bx, y: by)
+        g.rotate(by: CGFloat((-3.2 + sin(p.phase * 8) * 2.75)) * .pi / 180)
+        g.scaleBy(x: CGFloat(pop), y: CGFloat(pop))
+        let fillC = color(a, 255, 253, 250)
+        let edgeC = color(strokeA, 34, 28, 34)
+        let tx = CGFloat(Ease.bound((head.x - Double(bx)) * 0.55, -18, 18))
+        fillEllipse(g, fillC, tx * 0.60 - 3.5, 15.5, 7.0, 5.6)
+        strokeEllipse(g, edgeC, 2.15, tx * 0.60 - 3.5, 15.5, 7.0, 5.6)
+        fillEllipse(g, fillC, tx * 0.88 - 2.2, 23.2, 4.4, 3.8)
+        strokeEllipse(g, edgeC, 2.15, tx * 0.88 - 2.2, 23.2, 4.4, 3.8)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: -36, y: 0))
+        path.addCurve(to: CGPoint(x: 0, y: -14), control1: CGPoint(x: -35, y: -12), control2: CGPoint(x: -19, y: -14))
+        path.addCurve(to: CGPoint(x: 36, y: 1), control1: CGPoint(x: 23, y: -14), control2: CGPoint(x: 36, y: -10))
+        path.addCurve(to: CGPoint(x: 0, y: 13), control1: CGPoint(x: 36, y: 11), control2: CGPoint(x: 22, y: 14))
+        path.addCurve(to: CGPoint(x: -36, y: 0), control1: CGPoint(x: -25, y: 13), control2: CGPoint(x: -37, y: 10))
+        path.closeSubpath()
+        g.setFillColor(fillC.cgColor)
+        g.addPath(path); g.fillPath()
+        g.setStrokeColor(edgeC.cgColor)
+        g.setLineWidth(2.15)
+        g.addPath(path); g.strokePath()
+        let w2: CGFloat = 2.55
+        polyline(g, edgeC, w2, [CGPoint(x: -31, y: -6), CGPoint(x: -27, y: 5), CGPoint(x: -23, y: -3), CGPoint(x: -19, y: 5), CGPoint(x: -15, y: -6)])
+        strokeEllipse(g, edgeC, w2, -12.6, -6.4, 9.2, 11.3)
+        strokeEllipse(g, edgeC, w2, -1.4, -6.4, 9.2, 11.3)
+        polyline(g, edgeC, w2, [CGPoint(x: 10.5, y: -6), CGPoint(x: 10.5, y: 5)])
+        polyline(g, edgeC, w2, [CGPoint(x: 10.5, y: -6), CGPoint(x: 19, y: -6)])
+        polyline(g, edgeC, w2, [CGPoint(x: 10.5, y: -1), CGPoint(x: 16.5, y: -1)])
+        g.restoreGState()
+    }
+
     func drawSnooze(_ g: CGContext, _ alpha: Double) {
         if alpha <= 0.02 { return }
         let ox = CGFloat(head.x + 20)
@@ -262,6 +302,8 @@ extension Cat {
         if p.snooze > 0.02 { drawSnooze(g, p.snooze) }
         if p.hearts > 0.02 { drawHearts(g, p.hearts) }
         if p.stars > 0.02 { drawStars(g, p.stars) }
-        if p.call > 0.02 { drawMeow(g, p.call) }
+        if p.call > 0.02 {
+            if isDog { drawWoof(g, p.call) } else { drawMeow(g, p.call) }
+        }
     }
 }
