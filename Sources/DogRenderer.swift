@@ -32,65 +32,14 @@ final class DogRenderer {
 
     static func legInfo(breed: Int, img: CGImage) -> LegInfo? {
         if let c = legCache[breed] { return c }
+        if let cached = legCache[-1 - breed] { return cached }
+        // 狗侧视图：按固定比例在腹部下方切腿，前半为前腿、后半为后腿（含大腿整体摆动）
         let W = img.width, H = img.height
-        var px = [UInt8](repeating: 0, count: W * H * 4)
-        var computed: LegInfo?
-        if let c = CGContext(data: &px, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
-                             space: CGColorSpaceCreateDeviceRGB(),
-                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-            c.draw(img, in: CGRect(x: 0, y: 0, width: W, height: H))
-            func runs(at y: Int) -> [(Int, Int)] {
-                var out: [(Int, Int)] = []; var s = -1
-                for x in 0...W {
-                    let on = x < W && px[(y * W + x) * 4 + 3] > 40
-                    if on && s < 0 { s = x }
-                    if !on && s >= 0 { out.append((s, x - 1)); s = -1 }
-                }
-                return out
-            }
-            var split = Int(Double(H) * 0.62)
-            var found = false
-            for y in Int(Double(H) * 0.45)..<H {
-                let r = runs(at: y)
-                if r.count < 2 { continue }
-                for i in 0..<(r.count - 1) {
-                    let gap = r[i + 1].0 - r[i].1 - 1
-                    let mid = (r[i].1 + r[i + 1].0) / 2
-                    if gap >= 8 && mid > Int(Double(W) * 0.18) && mid < Int(Double(W) * 0.62) {
-                        split = max(0, y - 3); found = true; break
-                    }
-                }
-                if found { break }
-            }
-            let legH = H - split
-            let bandTop = min(H - 1, split + max(4, legH * 2 / 5))
-            let bandBot = min(H - 1, split + max(8, legH * 4 / 5))
-            var covered = [Bool](repeating: false, count: W)
-            for y in bandTop...bandBot { for x in 0..<W where px[(y * W + x) * 4 + 3] > 40 { covered[x] = true } }
-            var gapBest = (start: 0, len: 0), runStart = -1, seen = false
-            for x in 0...W {
-                let empty = x < W ? !covered[x] : true
-                if empty && runStart < 0 { runStart = x }
-                if !empty {
-                    if runStart >= 0 {
-                        if seen && x - runStart > gapBest.len { gapBest = (runStart, x - runStart) }
-                        runStart = -1
-                    }
-                    seen = true
-                }
-            }
-            let divider = gapBest.len >= 3 ? gapBest.start + gapBest.len / 2 : Int(Double(W) * 0.45)
-            var fMin = W, fMax = 0, hMin = W, hMax = 0
-            for x in 0..<W where covered[x] {
-                if x < divider { fMin = min(fMin, x); fMax = max(fMax, x) }
-                else { hMin = min(hMin, x); hMax = max(hMax, x) }
-            }
-            if fMax >= fMin && hMax >= hMin {
-                computed = LegInfo(splitRow: split, frontMin: fMin, frontMax: fMax, hindMin: hMin, hindMax: hMax)
-            }
-        }
-        legCache[breed] = computed
-        return computed
+        let split = Int(Double(H) * 0.82)
+        let info = LegInfo(splitRow: split, frontMin: 0, frontMax: Int(Double(W) * 0.48),
+                           hindMin: Int(Double(W) * 0.44), hindMax: W - 1)
+        legCache[-1 - breed] = info
+        return info
     }
 
     // 文字在 y 向下的上下文中正着画
@@ -118,8 +67,9 @@ final class DogRenderer {
     }
 
     static func draw(ctx: CGContext, side: CGFloat, unit: CGFloat, drawX: CGFloat, drawY: CGFloat,
-                     pose: Posture, action: String, state: String, time: Double, breed: Int) {
-        // 依据朝向选视图：0 正面坐、1 侧面（朝左）、2 背面、3 45°侧前（朝左）
+                     pose: Posture, action: String, state: String, time: Double, breed: Int, stride: Double = 0) {
+        // 按猫的姿态数据驱动：yaw 决定四视图（0 正面坐、1 侧面朝左、2 背面、3 45°侧前朝左），
+        // pitch/roll/offset 直接作用到精灵变换上，动作名称与猫的 Kitten 状态机一致
         let yaw = atan2(sin(pose.yaw), cos(pose.yaw))
         let ay = abs(yaw)
         var view = 3, flip = false
@@ -138,84 +88,92 @@ final class DogRenderer {
         var swing: CGFloat = 0
         var lift: CGFloat = 0
         let breath = CGFloat(sin(time * 2.1))
-        let ph = CGFloat(time) * (action == "run" ? 16 : 10)
+        let facingX = CGFloat(sin(yaw)) // 屏幕水平朝右为正
 
-        let sitLike = action == "sit" || action == "loading" || action == "pet" || action == "wash" || action == "knead" || action == "earScratch" || action == "peekBug" || action == "loading"
         switch action {
-        case "idle":
-            sy = 1 + 0.012 * breath
         case "walk":
-            view = 1; flip = yaw > 0
-            walking = true; swing = 0.22; lift = 3.0 * unit
-            baseY = -abs(sin(ph)) * 1.5 * unit
-            rot = 0.012 * breath
+            walking = true; swing = 0.30; lift = 3.2 * unit
+            baseY = -abs(CGFloat(sin(stride * Double.pi * 2))) * 1.6 * unit
+            rot = CGFloat(pose.pitch) + 0.01 * breath
         case "run":
-            view = 1; flip = yaw > 0
-            walking = true; swing = 0.38; lift = 5.0 * unit
-            baseY = -abs(sin(ph)) * 3.0 * unit
-            rot = -0.03 + 0.02 * breath
-        case "sit", "loading", "pet":
-            view = 0; flip = false
-            h = 96 * unit
-            sy = 1 + 0.012 * breath
-            if action == "pet" {
-                rot = CGFloat(sin(time * 5)) * 0.05
-                anchorX = CGFloat(sin(time * 5)) * 1.5 * unit
-            }
-        case "wash":
+            walking = true; swing = 0.50; lift = 5.5 * unit
+            baseY = -abs(CGFloat(sin(stride * Double.pi * 2))) * 3.2 * unit
+            rot = CGFloat(pose.pitch) + 0.015 * breath
+        case "sit":
             view = 0; flip = false; h = 96 * unit
-            rot = CGFloat(sin(time * 3)) * 0.02
+            sy = 1 + 0.012 * breath
+            rot = facingX * 0.10
+            anchorX = facingX * 5 * unit
+        case "loading":
+            view = 0; flip = false; h = 96 * unit
+            sy = 1 + 0.012 * breath
+            rot = facingX * 0.10 + CGFloat(sin(time * 3)) * 0.03
+            anchorX = facingX * 5 * unit
+        case "pet":
+            view = 0; flip = false; h = 96 * unit
+            let tilt = CGFloat(Ease.bound(pose.chestTilt * 5, -1, 1))
+            rot = tilt * 0.16 + CGFloat(sin(time * 5)) * 0.045
+            anchorX = tilt * 5 * unit + CGFloat(sin(time * 5)) * 1.5 * unit
+            sy = 1 + 0.022 * CGFloat(sin(time * 6))
+        case "wash":
+            view = 0; flip = false; h = 96 * unit; anchorX = facingX * 5 * unit
+            rot = facingX * 0.10 + CGFloat(sin(time * 3)) * 0.02
             sy = 1 + 0.015 * CGFloat(sin(time * 6))
         case "knead":
-            view = 0; flip = false; h = 96 * unit
-            anchorX = CGFloat(sin(time * 6)) * 2.2 * unit
+            view = 0; flip = false; h = 96 * unit; anchorX = facingX * 5 * unit
+            anchorX += CGFloat(sin(time * 6)) * 2.2 * unit
             sy = 1 + 0.02 * CGFloat(sin(time * 8))
         case "earScratch":
             view = 0; flip = false; h = 96 * unit
-            rot = -0.06 + 0.03 * CGFloat(sin(time * 12))
+            rot = facingX * 0.10 - 0.07 + 0.035 * CGFloat(sin(time * 12))
+            anchorX = facingX * 5 * unit
         case "peekBug":
-            view = 0; flip = false; h = 96 * unit
-            rot = 0.02 * CGFloat(sin(time * 1.25))
-            baseY = -1.5 * unit * CGFloat(Ease.window(Ease.fraction(time / 2.75), 0.3, 0.4, 0.66, 0.78))
+            view = 0; flip = false; h = 96 * unit; anchorX = facingX * 5 * unit
+            rot = facingX * 0.10 + 0.025 * CGFloat(sin(time * 1.25))
+            baseY = -1.4 * unit * CGFloat(0.5 + 0.5 * sin(time * 2.4))
         case "lieDown", "sleep":
-            view = 10; flip = false; anchorX = -4 * unit
+            view = 10; flip = yaw > 0; anchorX = -4 * unit
             sy = 1 + (action == "sleep" ? 0.014 : 0.008) * breath
             rot = action == "sleep" ? -0.008 : 0.006 * breath
         case "wake":
-            view = 10; flip = false; anchorX = -4 * unit
-            sy = 1.05
+            view = 10; flip = yaw > 0; anchorX = -4 * unit
+            sy = 1.04
         case "roll":
-            view = 1; flip = yaw > 0
             rot = CGFloat(pose.pitch)
             pivotY = h * 0.42
         case "purr360":
-            view = 1; flip = yaw > 0
             sy = 1 + 0.02 * breath
+            let yawSpin = CGFloat(yaw)
+            rot = 0.02 * CGFloat(sin(time * 6)) * (yawSpin > 0 ? 1 : -1)
         case "spinFall":
-            view = 1; flip = yaw > 0
+            baseY = -CGFloat(max(0, pose.offset.y - 4)) * unit * 0.8
             rot = CGFloat(pose.roll)
             pivotY = h * 0.35
         case "pounce":
-            view = 1; flip = yaw > 0
             baseY = -CGFloat(pose.offset.y) * unit
             rot = CGFloat(pose.pitch)
             pivotY = h * 0.25
             sx = 1.06; sy = 0.95
         case "startle":
-            view = 3; flip = yaw > 0
             let k = CGFloat(min(1, max(0, pose.spark)))
             baseY = -CGFloat(pose.offset.y) * unit
             rot = CGFloat(sin(time * 45)) * 0.05 * k
             sy = 1 + 0.06 * k; sx = 1 - 0.04 * k
         default:
-            if state == "pawLeft" || state == "pawRight" || state == "pawBoth" {
-                let k = CGFloat(min(1, max(0, pose.spark)))
-                rot = 0.13 * k
-                anchorX = 6 * k * unit
-                baseY = -3 * k * unit
-            }
+            break
         }
-        _ = sitLike
+        // 拍击叠加（与猫一致：可在走/坐/站时叠加，不重置步态）
+        if state == "pawLeft" || state == "pawRight" || state == "pawBoth" {
+            let k = CGFloat(min(1, max(0, pose.spark)))
+            rot += -0.12 * k
+            anchorX += facingX * 7 * k * unit
+            baseY -= 2.5 * k * unit
+        }
+        // 惊吓/受惊（猫里也可能在行走时叠加）
+        if state == "startle" {
+            let k = CGFloat(min(1, max(0, pose.spark)))
+            rot += CGFloat(sin(time * 45)) * 0.05 * k
+        }
 
         let shadowW = 72 * unit, shadowH = 13 * unit
         ctx.setFillColor(NSColor(white: 0, alpha: 0.15).cgColor)
@@ -242,25 +200,26 @@ final class DogRenderer {
             let H = CGFloat(img.height)
             let k = h / H
             let x0 = -w / 2
-            let s = sin(ph), c = cos(ph)
-            let overlap = 6
+            let ph2 = CGFloat(stride * Double.pi * 2)
+            let s = sin(ph2), c = cos(ph2)
+            let overlap = 10
             let cropTop = max(0, info.splitRow - overlap)
             let legRows = img.height - cropTop
-            func drawLeg(_ minX: Int, _ maxX: Int, _ angle: CGFloat, _ dy: CGFloat) {
+            func drawLeg(_ minX: Int, _ maxX: Int, _ angle: CGFloat, _ dy: CGFloat, _ dx: CGFloat) {
                 let pw = maxX - minX + 1
                 guard let crop = img.cropping(to: CGRect(x: minX, y: cropTop, width: pw, height: legRows)) else { return }
                 let pivot = CGPoint(x: x0 + (CGFloat(minX) + CGFloat(pw) / 2) * k, y: (H - CGFloat(info.splitRow)) * k)
                 ctx.saveGState()
-                ctx.translateBy(x: pivot.x, y: pivot.y)
+                ctx.translateBy(x: pivot.x + dx, y: pivot.y + dy)
                 ctx.rotate(by: angle)
                 ctx.translateBy(x: -pivot.x, y: -pivot.y)
-                ctx.translateBy(x: 0, y: dy)
                 ctx.draw(crop, in: CGRect(x: x0 + CGFloat(minX) * k, y: 0,
                                           width: CGFloat(pw) * k, height: CGFloat(legRows) * k))
                 ctx.restoreGState()
             }
-            drawLeg(info.hindMin, info.hindMax, swing * s * 0.9, lift * max(0, -c))
-            drawLeg(info.frontMin, info.frontMax, -swing * s, lift * max(0, c))
+            let strideX = swing * 0.55 * h * 0.34
+            drawLeg(info.hindMin, info.hindMax, swing * s * 0.55, lift * max(0, -c), strideX * s)
+            drawLeg(info.frontMin, info.frontMax, -swing * s * 0.75, lift * max(0, c), -strideX * s)
             if let bodyCrop = img.cropping(to: CGRect(x: 0, y: 0, width: img.width, height: info.splitRow)) {
                 ctx.draw(bodyCrop, in: CGRect(x: x0, y: (H - CGFloat(info.splitRow)) * k, width: w, height: CGFloat(info.splitRow) * k))
             }
@@ -364,7 +323,11 @@ final class DogRenderer {
                 let wgt = Ease.limit(1 - dist * 1.15)
                 let r = (1.15 + 0.75 * wgt) * unit
                 let dx = cx + cos(ang) * 4.8 * unit, dy = cy + sin(ang) * 4.8 * unit
-                ctx.setFillColor(NSColor(white: 1, alpha: CGFloat(0.25 + 0.5 * wgt) * a).cgColor)
+                let halo = NSColor(srgbRed: 0.19, green: 0.16, blue: 0.19, alpha: CGFloat(0.16 + 0.4 * wgt) * a)
+                ctx.setFillColor(halo.cgColor)
+                ctx.fillEllipse(in: CGRect(x: dx - r - 0.6 * unit, y: dy - r - 0.6 * unit,
+                                           width: (r + 0.6 * unit) * 2, height: (r + 0.6 * unit) * 2))
+                ctx.setFillColor(NSColor(white: 1, alpha: CGFloat(0.3 + 0.65 * wgt) * a).cgColor)
                 ctx.fillEllipse(in: CGRect(x: dx - r, y: dy - r, width: r * 2, height: r * 2))
             }
         }

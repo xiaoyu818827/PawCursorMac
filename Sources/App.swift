@@ -73,7 +73,7 @@ final class CatCanvas {
         return ctx.makeImage()
     }
 
-    func renderDog(pose: Posture, action: String, state: String, breed: Int, kittenX: Double, kittenY: Double, time: Double) -> CGImage? {
+    func renderDog(pose: Posture, action: String, state: String, breed: Int, kittenX: Double, kittenY: Double, time: Double, stride: Double) -> CGImage? {
         let s = side
         memset(buffer, 0, s * s * MemoryLayout<UInt32>.size)
         let ox = (kittenX - Double(s) * 0.5).rounded()
@@ -83,7 +83,7 @@ final class CatCanvas {
         ctx.translateBy(x: 0, y: CGFloat(s))
         ctx.scaleBy(x: 1, y: -1)
         DogRenderer.draw(ctx: ctx, side: CGFloat(s), unit: CGFloat(unit), drawX: drawX, drawY: drawY,
-                         pose: pose, action: action, state: state, time: time, breed: breed)
+                         pose: pose, action: action, state: state, time: time, breed: breed, stride: stride)
         ctx.restoreGState()
         return ctx.makeImage()
     }
@@ -283,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let img: CGImage?
         if petKind == 1 {
             img = cv.renderDog(pose: kitten.pose, action: kitten.action, state: kitten.state, breed: dogBreed,
-                               kittenX: kitten.x, kittenY: kitten.y, time: elapsed)
+                               kittenX: kitten.x, kittenY: kitten.y, time: elapsed, stride: kitten.stride)
         } else {
             img = cv.render(pose: kitten.pose, coat: coatIndex, kittenX: kitten.x, kittenY: kitten.y, time: elapsed)
         }
@@ -709,7 +709,7 @@ func renderDogs(to path: String) {
     for i in 0..<10 {
         var pose = Moves.idle(0)
         pose.yaw = -0.785
-        if let img = canvas.renderDog(pose: pose, action: "idle", state: "idle", breed: i, kittenX: 100, kittenY: 70, time: 0.6) {
+        if let img = canvas.renderDog(pose: pose, action: "idle", state: "idle", breed: i, kittenX: 100, kittenY: 70, time: 0.6, stride: 0) {
             let col = i % cols, row = i / cols
             out.draw(img, in: CGRect(x: col * cell, y: H - (row + 1) * cell, width: cell, height: cell))
         }
