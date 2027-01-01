@@ -72,6 +72,21 @@ final class CatCanvas {
         ctx.restoreGState()
         return ctx.makeImage()
     }
+
+    func renderDog(pose: Posture, action: String, state: String, breed: Int, kittenX: Double, kittenY: Double, time: Double) -> CGImage? {
+        let s = side
+        memset(buffer, 0, s * s * MemoryLayout<UInt32>.size)
+        let ox = (kittenX - Double(s) * 0.5).rounded()
+        let oy = (kittenY - Double(s) * 0.7).rounded()
+        let drawX = CGFloat(kittenX - ox), drawY = CGFloat(kittenY - oy)
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: CGFloat(s))
+        ctx.scaleBy(x: 1, y: -1)
+        DogRenderer.draw(ctx: ctx, side: CGFloat(s), unit: CGFloat(unit), drawX: drawX, drawY: drawY,
+                         pose: pose, action: action, state: state, time: time, breed: breed)
+        ctx.restoreGState()
+        return ctx.makeImage()
+    }
 }
 
 // MARK: - 系统音量轮询（检测音量键 -> 喵叫）
@@ -115,7 +130,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let sizeScales: [Double] = [0.7, 1.16, 1.54]
     let sizeNames = ["小", "中", "大"]
     let coatNames = ["黑猫", "橘猫", "白猫 · 灰心", "三花", "美短 · 银虎斑", "狸花", "暹罗猫", "奶牛猫", "布偶猫", "英短蓝猫", "金渐层", "银渐层"]
+    let dogNames = ["金毛犬", "拉布拉多", "哈士奇", "柴犬", "柯基犬", "西高地白梗", "边境牧羊犬", "澳大利亚牧羊犬", "德国牧羊犬", "萨摩耶"]
 
+    var petKind = 0  // 0 猫, 1 狗
+    var dogBreed = 0
     var coatIndex = 1
     var sizeIndex = 1
     var soundOn = true
@@ -141,6 +159,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let d = UserDefaults.standard
         if d.object(forKey: "coat") != nil { coatIndex = max(0, min(11, d.integer(forKey: "coat"))) }
+        if d.object(forKey: "petKind") != nil { petKind = d.integer(forKey: "petKind") == 1 ? 1 : 0 }
+        if d.object(forKey: "dogBreed") != nil { dogBreed = max(0, min(9, d.integer(forKey: "dogBreed"))) }
         if d.object(forKey: "size") != nil { sizeIndex = max(0, min(2, d.integer(forKey: "size"))) }
         if d.object(forKey: "sound") != nil { soundOn = d.bool(forKey: "sound") }
         if d.object(forKey: "hideFromCapture") != nil { hideFromCapture = d.bool(forKey: "hideFromCapture") }
@@ -260,12 +280,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         kitten.step(f)
 
         guard let cv = canvas else { return }
-        if let img = cv.render(pose: kitten.pose, coat: coatIndex, kittenX: kitten.x, kittenY: kitten.y, time: elapsed) {
+        let img: CGImage?
+        if petKind == 1 {
+            img = cv.renderDog(pose: kitten.pose, action: kitten.action, state: kitten.state, breed: dogBreed,
+                               kittenX: kitten.x, kittenY: kitten.y, time: elapsed)
+        } else {
+            img = cv.render(pose: kitten.pose, coat: coatIndex, kittenX: kitten.x, kittenY: kitten.y, time: elapsed)
+        }
+        if let img = img {
             view.image = img
             view.needsDisplay = true
         }
         positionWindow(vf)
-        effects.step(state: kitten.state, now: elapsed, orange: coatIndex == 1, hit: kitten.hit, voice: kitten.voice)
+        let orangeVoice = petKind == 1 ? dogBreed == 0 : coatIndex == 1
+        effects.step(state: kitten.state, now: elapsed, orange: orangeVoice, hit: kitten.hit, voice: kitten.voice)
     }
 
     func positionWindow(_ vf: CGRect) {
@@ -319,14 +347,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        let coatItem = NSMenuItem(title: "花色", action: nil, keyEquivalent: "")
+        let petItem = NSMenuItem(title: "宠物", action: nil, keyEquivalent: "")
+        let petMenu = NSMenu()
+        petMenu.autoenablesItems = false
+        for (i, n) in ["猫", "狗"].enumerated() {
+            let it = NSMenuItem(title: n, action: #selector(pickKind(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = i
+            it.state = i == petKind ? .on : .off
+            petMenu.addItem(it)
+        }
+        petItem.submenu = petMenu
+        menu.addItem(petItem)
+
+        let coatItem = NSMenuItem(title: petKind == 1 ? "品种" : "花色", action: nil, keyEquivalent: "")
         let coatMenu = NSMenu()
         coatMenu.autoenablesItems = false
-        for (i, c) in coatNames.enumerated() {
+        let names = petKind == 1 ? dogNames : coatNames
+        for (i, c) in names.enumerated() {
             let it = NSMenuItem(title: c, action: #selector(pickCoat(_:)), keyEquivalent: "")
             it.target = self
             it.tag = i
-            it.state = i == coatIndex ? .on : .off
+            let current = petKind == 1 ? dogBreed : coatIndex
+            it.state = i == current ? .on : .off
             coatMenu.addItem(it)
         }
         coatItem.submenu = coatMenu
@@ -402,9 +445,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = menu
     }
 
+    @objc func pickKind(_ sender: NSMenuItem) {
+        petKind = sender.tag == 1 ? 1 : 0
+        UserDefaults.standard.set(petKind, forKey: "petKind")
+        rebuildMenu()
+    }
+
     @objc func pickCoat(_ sender: NSMenuItem) {
-        coatIndex = sender.tag
-        UserDefaults.standard.set(coatIndex, forKey: "coat")
+        if petKind == 1 {
+            dogBreed = sender.tag
+            UserDefaults.standard.set(dogBreed, forKey: "dogBreed")
+        } else {
+            coatIndex = sender.tag
+            UserDefaults.standard.set(coatIndex, forKey: "coat")
+        }
         rebuildMenu()
     }
 
@@ -625,6 +679,37 @@ func renderCoats(to path: String) {
         var pose = Moves.idle(0)
         pose.yaw = -0.785
         if let img = canvas.render(pose: pose, coat: i, kittenX: 100, kittenY: 70, time: 0.6) {
+            let col = i % cols, row = i / cols
+            out.draw(img, in: CGRect(x: col * cell, y: H - (row + 1) * cell, width: cell, height: cell))
+        }
+    }
+    if let img = out.makeImage() {
+        let rep = NSBitmapImageRep(cgImage: img)
+        if let data = rep.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: path))
+        }
+    }
+}
+
+
+// MARK: - 狗狗总览（--render-dogs <png>）
+
+func renderDogs(to path: String) {
+    let unit = 1.16
+    let side = min(960, Int(ceil(216 * unit)))
+    let cell = side
+    let cols = 5, rows = 2
+    let W = cell * cols, H = cell * rows
+    let canvas = CatCanvas(side: side, unit: unit)
+    guard let out = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                              space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+    out.setFillColor(NSColor.white.cgColor)
+    out.fill(CGRect(x: 0, y: 0, width: W, height: H))
+    for i in 0..<10 {
+        var pose = Moves.idle(0)
+        pose.yaw = -0.785
+        if let img = canvas.renderDog(pose: pose, action: "idle", state: "idle", breed: i, kittenX: 100, kittenY: 70, time: 0.6) {
             let col = i % cols, row = i / cols
             out.draw(img, in: CGRect(x: col * cell, y: H - (row + 1) * cell, width: cell, height: cell))
         }
