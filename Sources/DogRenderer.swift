@@ -32,14 +32,54 @@ final class DogRenderer {
 
     static func legInfo(breed: Int, img: CGImage) -> LegInfo? {
         if let c = legCache[breed] { return c }
-        if let cached = legCache[-1 - breed] { return cached }
-        // 狗侧视图：按固定比例在腹部下方切腿，前半为前腿、后半为后腿（含大腿整体摆动）
         let W = img.width, H = img.height
-        let split = Int(Double(H) * 0.82)
-        let info = LegInfo(splitRow: split, frontMin: 0, frontMax: Int(Double(W) * 0.48),
-                           hindMin: Int(Double(W) * 0.44), hindMax: W - 1)
-        legCache[-1 - breed] = info
-        return info
+        var px = [UInt8](repeating: 0, count: W * H * 4)
+        var computed: LegInfo?
+        if let c = CGContext(data: &px, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                             space: CGColorSpaceCreateDeviceRGB(),
+                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            c.draw(img, in: CGRect(x: 0, y: 0, width: W, height: H))
+            func runs(at y: Int) -> [(Int, Int)] {
+                var out: [(Int, Int)] = []; var s = -1
+                for x in 0...W {
+                    let on = x < W && px[(y * W + x) * 4 + 3] > 40
+                    if on && s < 0 { s = x }
+                    if !on && s >= 0 { out.append((s, x - 1)); s = -1 }
+                }
+                return out
+            }
+            var split = Int(Double(H) * 0.72)
+            var divider = Int(Double(W) * 0.45)
+            var found = false
+            for y in Int(Double(H) * 0.45)..<H {
+                let r = runs(at: y)
+                if r.count < 2 { continue }
+                for i in 0..<(r.count - 1) {
+                    let gap = r[i + 1].0 - r[i].1 - 1
+                    let mid = (r[i].1 + r[i + 1].0) / 2
+                    if gap >= 6 && mid > Int(Double(W) * 0.18) && mid < Int(Double(W) * 0.62) {
+                        split = max(0, y - 2); divider = mid; found = true; break
+                    }
+                }
+                if found { break }
+            }
+            let legH = H - split
+            let bandTop = min(H - 1, split + max(4, legH * 2 / 5))
+            let bandBot = min(H - 1, split + max(8, legH * 4 / 5))
+            var covered = [Bool](repeating: false, count: W)
+            for y in bandTop...bandBot { for x in 0..<W where px[(y * W + x) * 4 + 3] > 40 { covered[x] = true } }
+            // 前腿/后腿在双腿带里可能各自包含两只腿（有间隙），按离分界线两侧归类
+            var fMin = W, fMax = 0, hMin = W, hMax = 0
+            for x in 0..<W where covered[x] {
+                if x < divider { fMin = min(fMin, x); fMax = max(fMax, x) }
+                else { hMin = min(hMin, x); hMax = max(hMax, x) }
+            }
+            if fMax >= fMin && hMax >= hMin {
+                computed = LegInfo(splitRow: split, frontMin: fMin, frontMax: fMax, hindMin: hMin, hindMax: hMax)
+            }
+        }
+        legCache[breed] = computed
+        return computed
     }
 
     // 文字在 y 向下的上下文中正着画
@@ -67,7 +107,7 @@ final class DogRenderer {
     }
 
     static func draw(ctx: CGContext, side: CGFloat, unit: CGFloat, drawX: CGFloat, drawY: CGFloat,
-                     pose: Posture, action: String, state: String, time: Double, breed: Int, stride: Double = 0) {
+                     pose: Posture, action: String, state: String, time: Double, breed: Int, stride: Double = 0, age: Double = 1.0) {
         // 按猫的姿态数据驱动：yaw 决定四视图（0 正面坐、1 侧面朝左、2 背面、3 45°侧前朝左），
         // pitch/roll/offset 直接作用到精灵变换上，动作名称与猫的 Kitten 状态机一致
         let yaw = atan2(sin(pose.yaw), cos(pose.yaw))
@@ -162,6 +202,28 @@ final class DogRenderer {
         default:
             break
         }
+        // 姿态过渡（与猫的 mix 过渡对应）：坐下压臀、趴下塌身、醒来伸起、飞扑下蹲
+        switch action {
+        case "sit", "loading":
+            let t = Ease.smooth(min(1, age / 0.34))
+            sy *= 1 - 0.07 * (1 - t)
+            baseY -= 2.0 * unit * (1 - t)
+        case "pet":
+            let t = Ease.smooth(min(1, age / 0.30))
+            sy *= 1 - 0.05 * (1 - t)
+        case "lieDown", "sleep":
+            let t = Ease.smooth(Ease.limit(age / 1.1))
+            sy *= Ease.mix(1.30, 1.0, t)
+            baseY -= 2.0 * unit * (1 - t)
+        case "wake":
+            let t = Ease.smooth(Ease.limit(age / 0.7))
+            sy *= Ease.mix(1.16, 1.0, t)
+        case "pounce":
+            let t = Ease.limit(age / 0.17)
+            if t < 1 { sy *= 1 - 0.10 * sin(t * .pi / 2) }
+        default:
+            break
+        }
         // 拍击叠加（与猫一致：可在走/坐/站时叠加，不重置步态）
         if state == "pawLeft" || state == "pawRight" || state == "pawBoth" {
             let k = CGFloat(min(1, max(0, pose.spark)))
@@ -202,7 +264,7 @@ final class DogRenderer {
             let x0 = -w / 2
             let ph2 = CGFloat(stride * Double.pi * 2)
             let s = sin(ph2), c = cos(ph2)
-            let overlap = 10
+            let overlap = 8
             let cropTop = max(0, info.splitRow - overlap)
             let legRows = img.height - cropTop
             func drawLeg(_ minX: Int, _ maxX: Int, _ angle: CGFloat, _ dy: CGFloat, _ dx: CGFloat) {
