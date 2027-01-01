@@ -163,7 +163,7 @@ final class Cat {
     }
 
     func solveTail(_ flat: V) {
-        let heading = p.tailSide, rise = p.tailRise
+        let heading = p.tailSide, rise = p.tailRise + (isDog ? Cat.dogTailBoost(breed) : 0)
         let course = across * sin(heading) - flat * cos(heading)
         var right = across * cos(heading) + flat * sin(heading)
         var aim = course * cos(rise) + V.Y * sin(rise)
@@ -175,7 +175,7 @@ final class Cat {
         let floorWeight = p.ground * (1 - p.tuck)
         point += Axes.camera.up * (floorWeight * max(0, floor - altitude))
         tail[0] = point
-        let step = 52.0 / Double(Cat.segments)
+        let step = 52.0 * (isDog ? Cat.dogTailLength(breed) : 1.0) / Double(Cat.segments)
         var flatMotion = body.transform(aim).reject(Axes.camera.up).unit(body.nose * (-1))
         for j in 1...Cat.segments {
             let u = (Double(j) - 0.5) / Double(Cat.segments)
@@ -281,23 +281,23 @@ final class Cat {
         pointyEars(sign, dog: false)
     }
 
-    // 垂耳（金毛/拉布拉多/边牧/澳牧）：从头顶两侧垂到脸颊旁的扁长耳片
+    // 垂耳（金毛/拉布拉多/边牧/澳牧）：从头顶两侧挂到头轮廓外的长耳片
     func floppyEars(_ sign: Double) {
         let fold = sign == 1 ? p.earL : p.earR
         let outw = sign == 1 ? p.spreadL : p.spreadR
         let size = headSize * 0.965
-        let baseX = 11.6 + 2.2 * min(0.4, max(0, fold)) - 1.5 * outw
-        for n in 0...20 {
-            let u = Double(n) / 20.0
+        let droop = 1 - 0.35 * min(0.6, max(0, fold))
+        for n in 0...22 {
+            let u = Double(n) / 22.0
             let bulge = sin(u * Double.pi)
-            let x = sign * (baseX + 3.2 * u + 2.6 * bulge + 1.2 * max(0, fold))
-            let y = 14.4 - 23.0 * u + 1.2 * outw * u
-            let z = -1.2 - 3.4 * bulge - 1.2 * max(0, fold)
+            let x = sign * (18.6 + 4.6 * u + 2.2 * bulge + 1.0 * outw)
+            let y = 11.5 - 21.5 * u * droop + 1.0 * outw * u
+            let z = -2.0 - 3.0 * bulge
             let origin = head + face.project(x * size, y * size, z * size)
-            let wa = (3.5 + 1.3 * bulge) * size
-            let wb = (2.5 + 0.9 * bulge) * size
-            let wc = (1.55 + 0.55 * bulge) * size
-            oval(origin, face.turn(0, -0.32 * u + max(0, fold) * 0.5, -sign * (0.42 + 0.25 * u)), wa, wb, wc, Cat.ear)
+            let wa = (4.4 + 1.5 * bulge) * size
+            let wb = (3.0 + 1.0 * bulge) * size
+            let wc = (1.9 + 0.7 * bulge) * size
+            oval(origin, face.turn(0, -0.30 * u, -sign * 0.28), wa, wb, wc, Cat.ear)
         }
     }
 
@@ -307,9 +307,10 @@ final class Cat {
         let size = headSize * (dog ? 1.02 : 0.965)
         for n in 0...20 {
             let u = Double(n) / 20.0
-            let heightE = 19.65 - 27.8 * u, hinge = max(heightE, 0)
+            let grow: Double = dog ? 1.18 : 1.0
+            let heightE = (19.65 - 27.8 * u) * grow, hinge = max(heightE, 0)
             let fan = 1 - pow(1 - u, 1.72)
-            let radiusE = size * (1.16 + 8.6 * pow(fan, 0.86))
+            let radiusE = size * (1.16 + 8.6 * pow(fan, 0.86)) * (dog ? 1.12 : 1.0)
             let x = 12.25 - fan * 1.1 + hinge * sin(outwards)
             let y = 12.8 + heightE + hinge * (cos(outwards) * cos(fold) - 1)
             let z = -1.5 - hinge * sin(fold)
@@ -319,8 +320,9 @@ final class Cat {
     }
 
     func build() {
+        let bush = isDog ? Cat.dogTailBush(breed) : 1.0
         for i in 0...Cat.segments {
-            round(tail[i], 4.55 - 2.72 * pow(Double(i) / Double(Cat.segments), 0.9), Cat.tailPart + i)
+            round(tail[i], (4.55 - 2.72 * pow(Double(i) / Double(Cat.segments), 0.9)) * bush, Cat.tailPart + i)
         }
         spineBuild()
         for l in 0..<4 { drawLeg(l) }
@@ -344,6 +346,12 @@ final class Cat {
         }
         let skullR = Posture.skullRadii * headSize
         oval(head, face, skullR.x, skullR.y, skullR.z, Cat.skull)
+        if isDog {
+            // 狗的吻部：向前突出的口鼻椭球（同样用 Skull 着色，鼻子/嘴会自动落在吻端）
+            let s = headSize * 0.965
+            let snoutC = head + face.project(0, -4.4, 12.8) * s
+            oval(snoutC, face, 10.4 * s, 8.4 * s, 13.0 * s, Cat.skull)
+        }
         earsBuild(-1); earsBuild(1)
         yarnRadius = 0
         if p.stretch > 0.06 {
@@ -354,4 +362,8 @@ final class Cat {
             ball(yarnPos, Float(yarnRadius), Cat.yarn)
         }
     }
+
+    static func dogTailLength(_ b: Int) -> Double { b == 4 ? 0.50 : b == 3 ? 0.78 : b == 2 ? 0.92 : 1.0 }
+    static func dogTailBush(_ b: Int) -> Double { (b == 0 || b == 9) ? 1.32 : (b == 1 || b == 6 || b == 7) ? 1.15 : 1.0 }
+    static func dogTailBoost(_ b: Int) -> Double { (b == 2 || b == 3 || b == 4 || b == 5 || b == 9) ? 0.42 : (b == 8 ? -0.05 : 0.12) }
 }

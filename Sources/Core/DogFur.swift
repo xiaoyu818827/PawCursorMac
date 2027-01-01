@@ -24,7 +24,7 @@ extension Cat {
         velvetHiK = (breed == 1 || breed == 5 || breed == 9) ? 0.10 : 0.20
         velvetLoK = 0.24
 
-        eyeSize = 5.53 + 0.28 * p.spark
+        eyeSize = 4.45 + 0.22 * p.spark
         eyeRSq = eyeSize * eyeSize
         invEyeR = 1.0 / eyeSize
         eyeOpen = Ease.limit(p.open * (1 - 1.15 * p.happy))
@@ -38,10 +38,10 @@ extension Cat {
         irisX = Ease.bound(p.gazeX, -1, 1) * 0.88
         irisY = Ease.bound(p.gazeY, -1, 1) * 0.77
         let turn = irisX * 0.055
-        let eyeY = 1.95 + irisY * 0.61
+        let eyeY = 2.7 + irisY * 0.56
         let hh = (1 - eyeY * eyeY / 256).squareRoot()
-        leftEye = V(20.8 * hh * sin(0.485 + turn), eyeY, 17.2 * hh * cos(0.485 + turn))
-        rightEye = V(20.8 * hh * sin(turn - 0.485), eyeY, 17.2 * hh * cos(turn - 0.485))
+        leftEye = V(20.8 * hh * sin(0.53 + turn), eyeY, 17.2 * hh * cos(0.53 + turn))
+        rightEye = V(20.8 * hh * sin(turn - 0.53), eyeY, 17.2 * hh * cos(turn - 0.53))
 
         brow = body.transform(back)
         bodyFwd = body.transform(forward)
