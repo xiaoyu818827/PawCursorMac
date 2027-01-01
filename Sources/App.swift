@@ -78,12 +78,12 @@ final class CatCanvas {
         memset(buffer, 0, s * s * MemoryLayout<UInt32>.size)
         let ox = (kittenX - Double(s) * 0.5).rounded()
         let oy = (kittenY - Double(s) * 0.7).rounded()
-        let drawX = Float(kittenX - ox), drawY = Float(kittenY - oy)
+        let drawX = CGFloat(kittenX - ox), drawY = CGFloat(kittenY - oy)
         ctx.saveGState()
         ctx.translateBy(x: 0, y: CGFloat(s))
         ctx.scaleBy(x: 1, y: -1)
-        cat.drawDirect(dst: buffer, side: s, ctx: ctx, drawX: drawX, drawY: drawY, unit: Float(unit) * 1.02,
-                       coat: 0, pose: pose, clock: time, dogBreed: breed)
+        DogRenderer.draw(ctx: ctx, side: CGFloat(s), unit: CGFloat(unit), drawX: drawX, drawY: drawY,
+                         pose: pose, action: action, state: state, time: time, breed: breed, stride: stride)
         ctx.restoreGState()
         return ctx.makeImage()
     }

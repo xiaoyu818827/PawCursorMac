@@ -34,7 +34,7 @@ else
 fi
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/sounds"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/sounds" "$APP/Contents/Resources/sprites"
 
 echo "Compiling..."
 EXTRA_ARGS=()
@@ -50,6 +50,7 @@ swiftc -O -swift-version 5 \
     -o "$APP/Contents/MacOS/$APP_NAME"
 
 cp Resources/sounds/*.wav "$APP/Contents/Resources/sounds/"
+cp Resources/sprites/*.png "$APP/Contents/Resources/sprites/"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
